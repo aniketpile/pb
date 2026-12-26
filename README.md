@@ -18,7 +18,7 @@
 | Dataset | Compression Ratio | Notes |
 | :--- | :---: | :--- |
 | Real Livox LiDAR + IMU MCAP | **1.655×** | Lossless, 12–30% smaller than stock MCAP-Zstd |
-| Synthetic Pattern Telemetry | **176.497×** | Lossless columnar + predictive encoding |
+| Synthetic Pattern Telemetry | **176.497×** | Lossless|
 | In-RAM Engine Throughput | **1.45 GB/s** | Release build (`pb fleet bench --in-ram`) |
 
 ## Download & Verify
