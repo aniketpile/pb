@@ -1,0 +1,18 @@
+Copyright (c) 2026 Aniket Pile. All Rights Reserved.
+
+PROPRIETARY EVALUATION LICENSE
+
+1. Evaluation Grant
+Permission is granted to download and execute the prebuilt binary releases of `pb` solely for non-commercial evaluation, personal testing, and internal benchmarking on your own datasets.
+
+2. Restrictions
+You may NOT, without prior written permission from the copyright holder:
+- Use `pb` in commercial production environments, commercial robotics fleets, or paid services.
+- Redistribute, resell, sublicense, or host the binaries as a service.
+- Reverse engineer, decompile, or disassemble the binaries, except to the extent expressly permitted by applicable law.
+
+3. Commercial Licensing
+For commercial fleet deployment, custom integrations, or source-code licensing, open an Issue on https://github.com/aniketpile/pb to contact the author.
+
+4. Disclaimer
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM THE USE OF THE SOFTWARE.
