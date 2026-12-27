@@ -10,7 +10,7 @@
 
 * **2.39× Lossless LiDAR Compression:** Custom zero-dependency SIMD codec for ROS 2 / MCAP `PointCloud2` and IMU telemetry without dropping a single bit.
 * **SIGKILL Crash-Safe Logging:** Verified in a 60-second Linux chaos soak—survived **17 injected `SIGKILL` power-cut crashes** with **35/35** hash-chain verified `.pbf` clips.
-* **Ed25519 Offline Audit Dossiers (RFC 8032):** Tamper-evident SHA-256 hash chains and Ed25519-signed incident bundles mapped to **EU (EU) 2023/1230** (§1.1.9, §1.2.1f, §1.2.1b), verifiable offline via `pb audit verify`.
+* **Ed25519 Offline Audit Dossiers (RFC 8032):** Tamper-evident SHA-256 hash chains and Ed25519-signed incident bundles mapped to **EU 2023/1230** (§1.1.9, §1.2.1f, §1.2.1b), verifiable offline via `pb audit verify`.
 * **Lightweight Multi-Robot Fleet Hub:** Automated topic/watchdog incident triggers and built-in RBAC (`unauth=401`, `auditor=200`, `robot=403`) running at **~2.2 MB** (`2,352 KiB`) peak RAM.
 * **Fast Topic & Time Slicing:** Extract exact topics and nanosecond incident windows directly from compressed `.pbf` archives without full decompression.
 * **Zero External Runtime Dependencies:** Single self-contained Rust binary with bounded RAM—no Python, Docker, or external database required on the robot.
