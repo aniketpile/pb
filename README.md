@@ -1,35 +1,37 @@
-# pb
+# Project Binary (`pb`) — v1.0.0
 
-**Zero-dependency Rust engine for lossless robotics MCAP & LiDAR `PointCloud2` compression.**
+**1.2 MB zero-dependency Rust compliance black box & multi-robot Fleet Hub for ROS 2 / MCAP fleets ahead of the EU Machinery Regulation (EU) 2023/1230 deadline (Jan 20, 2027).**
 
-`pb` packs ROS/MCAP sensor logs (`/livox/lidar`, `/livox/imu`, compressed camera streams, and general topics) into `.pbf` archives—delivering stronger lossless compression than stock MCAP-Zstd alongside forensic-grade crash recovery, topic/time slicing, and HMAC-SHA256 chain authentication.
+`pb` replaces fragile rosbag recording pipelines with crash-safe edge archiving, lossless LiDAR compression, automated incident capture, and cryptographically signed offline Audit Dossiers—shipped as a single static `.deb` for **Linux (x86_64)** and **NVIDIA Jetson (ARM64)**.
 
-## Key Capabilities
+---
 
-- **Better Lossless Compression:** Outperforms stock MCAP-Zstd by **12–30%** on real robotics LiDAR and IMU telemetry without dropping a single bit.
-- **High Throughput:** Reaches up to **1.45 GB/s** in-RAM throughput with zero external crates.
-- **Forensic Crash Recovery:** `pb fleet recover` salvages valid telemetry from truncated or power-loss `.pbf` files.
-- **Tamper-Evident Chains:** Hardware-accelerated **SHA-256 / HMAC** authentication (`--auth-key`, `--prev-hash`, `verify-chain`) across multi-clip fleet recordings.
-- **Fast Topic & Time Slicing:** Extract specific topics and nanosecond time windows directly from compressed `.pbf` archives without full decompression.
-- **Zero Dependencies:** Ships as a single self-contained native binary with bounded RAM (`--max-ram 64M`).
+## Verified v1.0.0 Capabilities
 
-## Verified Benchmarks
+* **2.39× Lossless LiDAR Compression:** Custom zero-dependency SIMD codec for ROS 2 / MCAP `PointCloud2` and IMU telemetry without dropping a single bit.
+* **SIGKILL Crash-Safe Logging:** Verified in a 60-second Linux chaos soak—survived **17 injected `SIGKILL` power-cut crashes** with **35/35** hash-chain verified `.pbf` clips.
+* **Ed25519 Offline Audit Dossiers (RFC 8032):** Tamper-evident SHA-256 hash chains and Ed25519-signed incident bundles mapped to **EU (EU) 2023/1230** (§1.1.9, §1.2.1f, §1.2.1b), verifiable offline via `pb audit verify`.
+* **Lightweight Multi-Robot Fleet Hub:** Automated topic/watchdog incident triggers and built-in RBAC (`unauth=401`, `auditor=200`, `robot=403`) running at **~2.2 MB** (`2,352 KiB`) peak RAM.
+* **Fast Topic & Time Slicing:** Extract exact topics and nanosecond incident windows directly from compressed `.pbf` archives without full decompression.
+* **Zero External Runtime Dependencies:** Single self-contained Rust binary with bounded RAM—no Python, Docker, or external database required on the robot.
 
-| Dataset | Compression Ratio | Notes |
-| :--- | :---: | :--- |
-| Real Livox LiDAR + IMU MCAP | **1.655×** | Lossless, 12–30% smaller than stock MCAP-Zstd |
-| Synthetic Pattern Telemetry | **176.497×** | Lossless|
-| In-RAM Engine Throughput | **1.45 GB/s** | Release build (`pb fleet bench --in-ram`) |
+---
 
-## Download & Verify
+## Verified Chaos Soak Summary (Linux)
 
-Prebuilt static binaries are available on the **[Releases](https://github.com/aniketpile/pb/releases)** page.
+| Metric | Verified Result |
+| :--- | :--- |
+| Duration | 60s continuous edge capture |
+| Valid `.pbf` clips produced | 35 / 35 (`PASS` hash-chain) |
+| Injected `SIGKILL` crashes survived | 17 |
+| Ed25519 ledger & incident verification | `PASS` (offline verified) |
+| Fleet Hub RBAC enforcement | `PASS` (`401` / `200` / `403`) |
+| Peak Fleet Hub RAM (`VmHWM`) | 2,352 KiB (~2.2 MB) |
 
-Verify your download against `SHA256SUMS.txt` before running:
+---
 
-```bash
-# Linux / macOS
-sha256sum -c SHA256SUMS.txt
+## Request a v1.0.0 Evaluation Build (`.deb`)
 
-# Windows (PowerShell)
-Get-FileHash .\pb.exe -Algorithm SHA256
+`pb` v1.0.0 source is commercial/private. Evaluation `.deb` builds for **Ubuntu Linux (x86_64)** and **NVIDIA Jetson (ARM64)** are available for European robotics OEMs and fleet teams benchmarking ahead of Jan 20, 2027.
+
+* **Contact:** [Aniket Pile on LinkedIn](https://www.linkedin.com/in/aniket-pile)
