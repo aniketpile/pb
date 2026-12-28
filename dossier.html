@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Audit Dossier — inc-2026-001</title>
+<style>
+:root{--bg:#0d1117;--panel:#161b22;--border:#30363d;--text:#e6edf3;--muted:#8b949e;--ok:#2ea043;--warn:#d29922;--bad:#f85149}
+*{box-sizing:border-box}body{margin:0;padding:24px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);font-size:13px;line-height:1.45}
+.wrap{max-width:1040px;margin:0 auto}
+.banner{padding:16px 20px;border-radius:8px;margin-bottom:18px;border:1px solid var(--border)}
+.banner-ok{background:rgba(46,160,67,.16);border-color:var(--ok)}
+.banner-warn{background:rgba(210,153,34,.16);border-color:var(--warn)}
+.banner-bad{background:rgba(248,81,73,.18);border-color:var(--bad)}
+.banner h1{margin:0 0 4px;font-size:19px;letter-spacing:.4px}
+.banner p{margin:0;color:var(--muted);font-size:12px}
+section{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:14px 16px;margin-bottom:16px}
+h2{margin:0 0 10px;font-size:14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--border);vertical-align:top}
+th{width:210px;color:var(--muted);font-weight:600;font-size:12px}
+thead th{width:auto;text-transform:uppercase;font-size:11px}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;word-break:break-all}
+.nowrap{white-space:nowrap}.muted{color:var(--muted)}
+.pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700}
+.ok{background:rgba(46,160,67,.2);color:#56d364;border:1px solid var(--ok)}
+.warn{background:rgba(210,153,34,.2);color:#e3b341;border:1px solid var(--warn)}
+.bad{background:rgba(248,81,73,.2);color:#ff7b72;border:1px solid var(--bad)}
+pre{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:9px 11px;overflow-x:auto;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;margin:8px 0 0}
+@media print{
+  body{background:#fff;color:#111;padding:0}
+  section,.banner{background:#fff;border:1px solid #999;page-break-inside:avoid}
+  .banner-ok{border-left:6px solid #1a7f37}.banner-warn{border-left:6px solid #9a6700}.banner-bad{border-left:6px solid #cf222e}
+  th,p,.muted{color:#444}
+  pre{background:#f6f8fa;border-color:#ccc;color:#111}
+  .pill.ok{background:#e6f4ea;color:#1a7f37;border-color:#1a7f37}
+  .pill.warn{background:#fff8c5;color:#9a6700;border-color:#9a6700}
+  .pill.bad{background:#ffebe9;color:#cf222e;border-color:#cf222e}
+}
+</style></head><body><div class="wrap">
+<div class="banner banner-ok">
+  <h1>CRYPTOGRAPHICALLY VERIFIED</h1>
+  <p>Ed25519 signature and SHA-256 digests verified. &nbsp;|&nbsp; Offline Audit Dossier &nbsp;|&nbsp; EU Machinery Regulation (EU) 2023/1230 Annex III</p>
+</div>
+<section><h2>Incident Summary</h2><table>
+  <tr><th>Incident ID</th><td class="mono">inc-2026-001</td></tr>
+  <tr><th>Robot ID</th><td class="mono">amr-eu-01</td></tr>
+  <tr><th>Reason</th><td>Hard E-stop / SIGKILL power-cut resilience check (Ouster LiDAR)</td></tr>
+  <tr><th>Trigger Timestamp (ns)</th><td class="mono">1700000000000000000 (2023-11-14 22:13:20 UTC)</td></tr>
+  <tr><th>Captured Window</th><td class="mono">1699999940000000000 &rarr; 1700000060000000000 (120.00 s)</td></tr>
+  <tr><th>Message Count</th><td>80</td></tr>
+  <tr><th>Archive Hash Chain</th><td><span class="pill ok">CHAIN VERIFIED</span></td></tr>
+  <tr><th>Bundle Created (UTC)</th><td>2026-12-28 04:00:05 UTC</td></tr>
+  <tr><th>incident.mcap SHA-256</th><td class="mono">2cbdd1d9c869ed8a8df717c55284f5de91f865343bf0b1010dfc4d9405c2c176</td></tr>
+  <tr><th>custody.json SHA-256</th><td class="mono">6e3ca938514b582c25576b845b55274d2159ab83c08e7d37fe41db0fb8f1ecdc</td></tr>
+</table></section>
+<section><h2>Asymmetric Custody (Ed25519 / RFC 8032)</h2><table>
+  <tr><th>Algorithm</th><td>Ed25519 (RFC 8032 PureEdDSA)</td></tr>
+  <tr><th>Software Version</th><td class="mono">1.0.0</td></tr>
+  <tr><th>Robot Public Key</th><td class="mono">04ad95bf7fcaf3a1fca26e2311dbc78851085b7440d0b71f41e54fa7afd86203</td></tr>
+  <tr><th>Signature (64 bytes)</th><td class="mono">6382c6eafba2d140cce936091abfbb9e469c2233d2aed6fdeae4c860c5816c1e72778d6ae2d5c43a4632ab1bf572c40b4d612019807d5c6a17ad38895064d902</td></tr>
+  <tr><th>Signed Timestamp (UTC)</th><td>2026-12-28 04:00:05 UTC</td></tr>
+</table>
+<p class="muted" style="margin:8px 0 0">Offline CLI verification command (zero network required):</p>
+<pre>pb audit verify &quot;./inc-2026-001&quot; --pubkey 04ad95bf7fcaf3a1fca26e2311dbc78851085b7440d0b71f41e54fa7afd86203</pre></section>
+<section><h2>EU Machinery Regulation (EU) 2023/1230 Annex III Readiness</h2>
+<table><thead><tr><th>Clause</th><th>Requirement</th><th>Evidence Status</th><th>Artifact</th></tr></thead><tbody>
+  <tr><td class="nowrap"><b>&sect;1.1.9</b></td><td>Protection against corruption &amp; software version identification</td><td><span class="pill ok">VERIFIED</span></td><td class="mono">custody.sig.json + SHA-256 + SW version</td></tr>
+  <tr><td class="nowrap"><b>&sect;1.2.1(f)</b></td><td>5-year tracing log of interventions &amp; uploaded safety software versions</td><td><span class="pill ok">ATTACHED</span></td><td class="mono">compliance_ledger.jsonl (Ed25519 chained)</td></tr>
+  <tr><td class="nowrap"><b>&sect;1.2.1(b)</b></td><td>1-year recording of safety-related decision data for self-evolving autonomous systems</td><td><span class="pill ok">CAPTURED</span></td><td class="mono">incident.mcap (80 messages)</td></tr>
+</tbody></table></section>
+<section><h2>Software &amp; Intervention Ledger (5-Year Log) <span class="pill ok">LEDGER CHAIN VERIFIED (3 entries)</span></h2><table><thead><tr><th>Seq</th><th>Time (UTC)</th><th>Kind</th><th>SW Version</th><th>Actor</th><th>Detail</th><th>Entry SHA-256</th></tr></thead><tbody><tr><td>3</td><td class="nowrap">2026-12-28 04:01:15 UTC</td><td>incident_recorded</td><td>1.0.0</td><td>pb-watchdog</td><td>Sealed inc-2026-001 (80 msgs, 2.39x lossless /ouster/points, SHA-256 chain + Ed25519 verified)</td><td class="mono">c867c18f29bde72a</td></tr><tr><td>2</td><td class="nowrap">2026-12-28 04:01:15 UTC</td><td>safety_decision</td><td>1.0.0</td><td>pb-watchdog</td><td>Triggered pre/post 60s Ouster LiDAR capture on hard E-stop / SIGKILL power-cut event</td><td class="mono">0a5d8ebf49621b56</td></tr><tr><td>1</td><td class="nowrap">2026-12-28 04:01:15 UTC</td><td>software_update</td><td>1.0.0</td><td>fleet-ota</td><td>Deployed pb v1.0.0 static edge black box (zero external crates, EU 2023/1230 compliance mode)</td><td class="mono">b64da43d1d221ade</td></tr></tbody></table></section>
+</div></body></html>

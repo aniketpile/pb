@@ -6,6 +6,8 @@
 
 ---
 
+> **Live Forensic Proof:** [View Verified EU 2023/1230 Audit Dossier (Ouster LiDAR, Ed25519 + SHA-256)](https://aniketpile.github.io/pb/dossier.html) | [2-Minute Evaluation Guide](EVAL_QUICKSTART.md)
+
 ## Verified v1.0.0 Capabilities
 
 * **2.39× Lossless LiDAR Compression:** Custom zero-dependency SIMD codec for ROS 2 / MCAP `PointCloud2` and IMU telemetry without dropping a single bit.
