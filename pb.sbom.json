@@ -1,0 +1,51 @@
+{
+"bomFormat": "CycloneDX",
+"specVersion": "1.5",
+"serialNumber": "urn:uuid:f9d20d76-cc32-4057-bc2c-ad8ad149f0fe",
+"version": 1,
+"metadata": {
+"timestamp": "2026-12-28T18:49:57Z",
+"tools": [
+{
+"vendor": "Project Binary",
+"name": "pb",
+"version": "1.0.0"
+}
+],
+"component": {
+"type": "application",
+"bom-ref": "pkg:cargo/pb@1.0.0",
+"name": "pb",
+"version": "1.0.0",
+"description": "Robotics MCAP black box, Ed25519 compliance ledger, and Fleet Hub (built with optional --features tls)",
+"purl": "pkg:cargo/pb@1.0.0",
+"hashes": [
+{
+"alg": "SHA-256",
+"content": "97f631f1f748fd05102bbb9fbcffcf5216ba872ffb63c0dd8dfebcd5828d0c8b"
+}
+],
+"properties": [
+{ "name": "pb:target_arch", "value": "x86_64" },
+{ "name": "pb:target_os", "value": "linux" },
+{ "name": "pb:features", "value": "tls" },
+{ "name": "pb:external_crates", "value": "4" },
+{ "name": "pb:runtime_dependencies", "value": "std+tls(rustls,ring,webpki-roots,rustls-pemfile)" },
+{ "name": "pb:binary_bytes", "value": "5313896" },
+        { "name": "pb:external_crates_note", "value": "Direct TLS dependencies + ring crypto provider (see Cargo.lock for full transitive graph)" }
+]
+}
+},
+"components": [
+    { "type": "library", "bom-ref": "pkg:cargo/rustls@0.23.49", "name": "rustls", "version": "0.23.49", "purl": "pkg:cargo/rustls@0.23.49" },
+    { "type": "library", "bom-ref": "pkg:cargo/ring@0.17.14", "name": "ring", "version": "0.17.14", "purl": "pkg:cargo/ring@0.17.14" },
+    { "type": "library", "bom-ref": "pkg:cargo/webpki-roots@0.26.11", "name": "webpki-roots", "version": "0.26.11", "purl": "pkg:cargo/webpki-roots@0.26.11" },
+    { "type": "library", "bom-ref": "pkg:cargo/rustls-pemfile@2.2.0", "name": "rustls-pemfile", "version": "2.2.0", "purl": "pkg:cargo/rustls-pemfile@2.2.0" }
+  ],
+"dependencies": [
+{
+"ref": "pkg:cargo/pb@1.0.0",
+"dependsOn": ["pkg:cargo/rustls@0.23.49", "pkg:cargo/ring@0.17.14", "pkg:cargo/webpki-roots@0.26.11", "pkg:cargo/rustls-pemfile@2.2.0"]
+}
+]
+}
