@@ -1,3 +1,5 @@
+> **Evaluation & Commercial Licensing:** Free for non-commercial evaluation and internal benchmarking (see `LICENSE`). For commercial fleet deployment, custom integrations, source escrow, or NDA inquiries, email **pileaniket5@gmail.com**.
+
 # Project Binary (`pb`)
 
 **Single-binary robotics black box, multi-sensor MCAP compressor, and compliance ledger.**
