@@ -23,12 +23,20 @@
 | `pb-unpack` | `1,606,760 B` (1.53 MiB) | `fe753953aad037d73e10dd4239b5e2e4a7660ee74662cf6a63525653d167ebe4` | Linux `x86_64` standalone read-only/zero-DRM unpacker & verifier |
 | `pb-unpack-arm64` | `1,323,768 B` (1.26 MiB) | `9f0c74d6fd27250dd1acd9af4f7c60cc3996e0657b761c124b93b81dfe95ee6b` | Linux `aarch64` standalone read-only/zero-DRM unpacker & verifier |
 | `pb-unpack.exe` | `1,249,792 B` (1.19 MiB) | `66a4f7182008952ca74283d49a663a0e0a487b9ab181547db928ad12792efac3` | Windows `x86_64` standalone read-only/zero-DRM unpacker & verifier |
+| `ros-humble-rosbag2-storage-pb_1.1.0_amd64.deb` | `1,682,492 B` (1.60 MiB) | `fde214172218329720000262ed3dd2de6fb2babccf96b1ba6b2a87fa2cba7c3d` | ROS 2 Humble `rosbag2_storage` plugin `.deb` (`amd64`, `$ORIGIN` RPATH) |
+| `ros-jazzy-rosbag2-storage-pb_1.1.0_amd64.deb` | `1,680,394 B` (1.60 MiB) | `1ce3ec5b8e49a3ee50b38d4d418ac89d0fdc45080a9631af212d41d0d2801d50` | ROS 2 Jazzy `rosbag2_storage` plugin `.deb` (`amd64`, `$ORIGIN` RPATH) |
+| `ros-lyrical-rosbag2-storage-pb_1.1.0_amd64.deb` | `1,679,384 B` (1.60 MiB) | `b7bf2762adb1dcc74a6f076d107ac280b3d8a8937245b45b31898da82b4e2af4` | ROS 2 Lyrical `rosbag2_storage` plugin `.deb` (`amd64`, `$ORIGIN` RPATH) |
+| `ros2-pb-plugin-humble-amd64.tar.gz` | `2,132,115 B` (2.03 MiB) | `16cd0d3a265742e75e6d639934461d16992106ef1ced9ee762ff1a71b898e63a` | ROS 2 Humble plugin tarball (`amd64`) |
+| `ros2-pb-plugin-jazzy-amd64.tar.gz` | `2,142,010 B` (2.04 MiB) | `90763ce9708786fc2f5faad2f8005e5ec7a634ad199f62e41b5023b97c4c5829` | ROS 2 Jazzy plugin tarball (`amd64`) |
+| `ros2-pb-plugin-lyrical-amd64.tar.gz` | `2,141,432 B` (2.04 MiB) | `d6b4d358b7880c6bdeab6c6be65962eac7989a09dca8ee7a67019692e6cf2fc3` | ROS 2 Lyrical plugin tarball (`amd64`) |
 
 * **TLS vs zero-crate builds:** The release binaries above are compiled with `--features tls` (`rustls@0.23.49`, `ring@0.17.14`, `webpki-roots@0.26.11`, `rustls-pemfile@2.2.0`), enabling native `https://` with strict certificate validation and `--ca-cert <pem>` / `SSL_CERT_FILE` support. Building with `--no-default-features` yields a pure Rust `std`-only binary (`external_crates: 0`). `pb audit sbom` reports the truthful crate count for whichever build is executed (`4` for TLS release binaries, `0` for `std`-only builds).
+* **SBOM crate version note:** `pb --version` and `pb-unpack --version` report `1.1.0`. Because `Cargo.toml` is kept SHA-256 frozen across `v1.0.0 -> v1.1.0` to enforce zero codec regression, `pb audit sbom` emits `pkg:cargo/pb@1.0.0` paired with the live `v1.1.0` binary's exact SHA-256.
 
 Verify installed `.deb`:
 ```bash
 sudo dpkg -i pb_1.1.0_amd64.deb   # or pb_1.1.0_arm64.deb
+pb --version
 pb audit sbom --out pb.sbom.json  # CycloneDX 1.5 JSON with live binary SHA-256
 ```
 
@@ -111,28 +119,42 @@ Measured natively on GitHub Actions `ubuntu-24.04-arm` (`4` vCPUs, ARM Neoverse-
 ## Quick Start
 
 ```bash
-# 1. Pack & verify an MCAP bag (1mm bounded XYZ, non-XYZ bit-exact)
+# 1. Verify binary versions & pack/benchmark an MCAP bag (1mm bounded XYZ, non-XYZ bit-exact)
+pb --version
+pb-unpack --version
+export PB_AUTH_KEY="$(openssl rand -hex 32)"
 pb fleet bench recording.mcap --precision 1mm --level balanced --window 5s
-pb fleet pack recording.mcap recording.pbf --precision 1mm --auth-key-file edge.key
+pb fleet pack recording.mcap recording.pbf --precision 1mm --auth-key "$PB_AUTH_KEY"
 
-# 2. Stream directly into Foxglove Studio (zero unpack)
-pb fleet serve recording.pbf --bind 127.0.0.1 --port 8765 --auth-key-file edge.key
+# 2. Bounded-RAM unpack & zero-lock-in offline restore (pb or standalone pb-unpack)
+pb fleet unpack recording.pbf restored.mcap --max-ram 64M --profile edge --auth-key "$PB_AUTH_KEY" --require-auth
+pb-unpack verify recording.pbf --max-ram 64M --auth-key "$PB_AUTH_KEY" --require-auth
+pb-unpack unpack recording.pbf restored_offline.mcap --max-ram 64M --auth-key "$PB_AUTH_KEY" --require-auth
 
-# 3. Generate Ed25519 keys & start zero-trust Fleet Hub
+# 3. Signed materialization back to standard MCAP with verifiable Ed25519 receipt
 pb keygen --out-priv bot1.key --out-pub bot1.pub
+pb fleet materialize recording.pbf materialized.mcap --max-ram 64M \
+  --auth-key "$PB_AUTH_KEY" --require-auth --ed25519-key bot1.key
+pb-unpack verify-receipt materialized.mcap materialized.mcap.pb_receipt.json --pubkey bot1.pub --pbf recording.pbf
+
+# 4. Native ROS 2 recording directly to PBF3 (Humble / Jazzy / Lyrical amd64)
+sudo dpkg -i ros-humble-rosbag2-storage-pb_1.1.0_amd64.deb  # or jazzy / lyrical
+source /opt/ros/humble/setup.bash
+ros2 bag record -s pb -o ./pb_bag /ouster/points
+
+# 5. Stream directly into Foxglove Studio (zero unpack) or run Fleet Hub / Edge Watcher
+pb fleet serve recording.pbf --bind 127.0.0.1 --port 8765 --auth-key "$PB_AUTH_KEY"
 pb hub serve ./hub_data --bind 127.0.0.1 --port 8787 \
   --admin-token-file admin.tok --auditor-token-file audit.tok \
-  --require-robot-sig --robot-keys-dir ./robot_keys
-
-# 4. Run edge watcher daemon with native HTTPS/TLS Hub or BYO-S3 offload
+  --require-robot-sig --robot-keys-dir ./robot_keys --auto-mcap --max-ram 64M
 pb fleet watch ./ros_bags --out-dir ./archive --max-disk 20G \
   --ed25519-key bot1.key --robot-id bot1 \
   --s3-endpoint https://minio.internal:9000 --ca-cert /etc/ssl/certs/internal-ca.pem \
   --s3-bucket fleet-logs --s3-region us-east-1
 
-# 5. Export compliance evidence & independently inspect framing
+# 6. Export compliance evidence & independently inspect container framing
 python3 open_reader/pbf_inspect.py recording.pbf
-pb audit export ./incidents/inc_01 --out dossier.html --ledger ./archive/compliance_ledger.jsonl --pubkey bot1.pub
+pb audit export ./incidents/inc_01 --out dossier.html --ledger ./archive/compliance_ledger.jsonl --pubkey bot1.pub --include-mcap
 pb audit cra-report ./incidents/inc_01 --out cra_24h.json --stage early-warning-24h --ed25519-key bot1.key
 pb audit sbom --out pb.sbom.json
 ```
@@ -148,7 +170,6 @@ export_lerobot_v3("recording.pbf", "./lerobot_out", topics=["/ouster/points"], f
 ```
 
 ---
-
 ## Verification & Testing (v1.1.0)
 
 - **Core release test suites (`0` compiler warnings):** **143/143** (`no-default-features`), **144/144** (`eval`), **144/144** (`tls`), plus CLI and `pb-unpack` parity suites -- all passing.
