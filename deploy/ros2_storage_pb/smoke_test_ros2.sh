@@ -56,7 +56,11 @@ echo "=== 2. Clean temp output paths ==="
 rm -rf "$OUT_DIR" "$MCAP_OUT"
 
 echo "=== 3. Start live recording: ros2 bag record -s pb ==="
-ros2 bag record -s pb -o "$OUT_DIR" /pb_smoke/points /pb_smoke/chatter &
+if echo "$HELP_OUT" | grep -q -- "--topics"; then
+  ros2 bag record -s pb -o "$OUT_DIR" --topics /pb_smoke/points /pb_smoke/chatter &
+else
+  ros2 bag record -s pb -o "$OUT_DIR" /pb_smoke/points /pb_smoke/chatter &
+fi
 REC_PID=$!
 
 cleanup() {
@@ -219,14 +223,18 @@ def scan_records(buf):
             cid = struct.unpack_from('<H', body, 0)[0]
             counts[cid] = counts.get(cid, 0) + 1
         elif op == 0x06:  # Chunk
-            # Uncompressed chunk body: u64 start, u64 end, u64 uncomp_len, u32 crc, u32 comp_len, comp_bytes, u32 rec_len, recs
-            if len(body) >= 32:
-                comp_len = struct.unpack_from('<I', body, 24)[0]
-                comp = body[28:28 + comp_len].decode('utf-8', 'replace')
-                r_off = 28 + comp_len + 8
+            # MCAP Chunk body: u64 start(0), u64 end(8), u64 uncomp_size(16), u32 uncomp_crc(24),
+            #                  u32 comp_len(28), comp_bytes(32..), u64 rec_len, rec_bytes
+            if len(body) >= 40:
+                comp_len = struct.unpack_from('<I', body, 28)[0]
+                comp_end = 32 + comp_len
+                comp = body[32:comp_end].decode('utf-8', 'replace')
+                r_off = comp_end + 8
                 if comp == '' and r_off <= len(body):
-                    rec_len = struct.unpack_from('<Q', body, 28 + comp_len)[0]
+                    rec_len = struct.unpack_from('<Q', body, comp_end)[0]
                     scan_records(body[r_off:r_off + rec_len])
+                elif comp != '':
+                    raise RuntimeError(f"Unexpected compressed MCAP chunk: {comp!r}")
         elif op == 0x02:  # Footer
             break
 
