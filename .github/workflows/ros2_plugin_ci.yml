@@ -103,12 +103,20 @@ jobs:
           readelf -d "$PLUGIN_SO" | grep -E 'NEEDED|RUNPATH|RPATH'
           readelf -d "$PLUGIN_SO" | grep -q 'libpb_core.so'
           readelf -d "$PLUGIN_SO" | grep -q '\$ORIGIN'
-          env -u LD_LIBRARY_PATH ldd "$PLUGIN_SO" | tee /tmp/plugin_ldd.txt
-          if grep -q 'not found' /tmp/plugin_ldd.txt; then
-            echo "ERROR: Unresolved shared library detected!" >&2
+          env -u LD_LIBRARY_PATH ldd "$PLUGIN_SO" | tee /tmp/plugin_ldd_clean.txt
+          if ! grep -q 'libpb_core.so => /tmp/pb_ros2_ws/install/rosbag2_storage_pb/lib/libpb_core.so' /tmp/plugin_ldd_clean.txt; then
+            echo "ERROR: libpb_core.so did not resolve via \$ORIGIN!" >&2
             exit 1
           fi
-          echo "PASS: libpb_core.so resolves via \$ORIGIN with zero LD_LIBRARY_PATH hacks."
+          set +u
+          source "/opt/ros/${ROS_DISTRO}/setup.bash"
+          set -u
+          ldd "$PLUGIN_SO" | tee /tmp/plugin_ldd_ros.txt
+          if grep -q 'not found' /tmp/plugin_ldd_ros.txt; then
+            echo "ERROR: Unresolved shared library detected under ROS 2 env!" >&2
+            exit 1
+          fi
+          echo "PASS: libpb_core.so resolves via \$ORIGIN and all ROS 2 libs resolve cleanly."
 
       - name: Run live ROS 2 smoke test (ros2 bag record -s pb -> PBF3 -> MCAP)
         shell: bash

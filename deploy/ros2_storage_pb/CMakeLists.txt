@@ -95,7 +95,7 @@ if(rosbag2_storage_VERSION VERSION_GREATER_EQUAL 0.26.0)
     rosbag2_storage::rosbag2_storage
   )
 else()
-  target_link_libraries(pb_storage_plugin PRIVATE pb_core)
+  target_link_libraries(pb_storage_plugin pb_core)
   ament_target_dependencies(pb_storage_plugin
     pluginlib
     rcutils
