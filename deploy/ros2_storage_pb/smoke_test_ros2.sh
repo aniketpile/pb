@@ -63,11 +63,36 @@ else
 fi
 REC_PID=$!
 
-cleanup() {
-  if kill -0 "$REC_PID" 2>/dev/null; then
-    kill -INT "$REC_PID" 2>/dev/null || true
+stop_recorder() {
+  if ! kill -0 "$REC_PID" 2>/dev/null; then
     wait "$REC_PID" 2>/dev/null || true
+    return 0
   fi
+  kill -INT "$REC_PID" 2>/dev/null || true
+  for _ in $(seq 1 50); do
+    if ! kill -0 "$REC_PID" 2>/dev/null; then
+      wait "$REC_PID" 2>/dev/null || true
+      return 0
+    fi
+    sleep 0.1
+  done
+  echo "Recorder still running after SIGINT; sending SIGTERM..."
+  kill -TERM "$REC_PID" 2>/dev/null || true
+  for _ in $(seq 1 100); do
+    if ! kill -0 "$REC_PID" 2>/dev/null; then
+      wait "$REC_PID" 2>/dev/null || true
+      return 0
+    fi
+    sleep 0.1
+  done
+  echo "ERROR: Recorder (PID $REC_PID) did not exit after SIGINT + SIGTERM; killing." >&2
+  kill -KILL "$REC_PID" 2>/dev/null || true
+  wait "$REC_PID" 2>/dev/null || true
+  return 1
+}
+
+cleanup() {
+  stop_recorder || true
 }
 trap cleanup EXIT
 
@@ -150,9 +175,8 @@ finally:
     rclpy.shutdown()
 PY
 
-echo "=== 5. Stop recorder cleanly (SIGINT) ==="
-kill -INT "$REC_PID"
-wait "$REC_PID" || true
+echo "=== 5. Stop recorder cleanly (SIGINT -> SIGTERM fallback) ==="
+stop_recorder
 trap - EXIT
 
 echo "=== 6. Locate and verify .pbf output ==="
