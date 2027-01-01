@@ -10,26 +10,29 @@
 
 ---
 
-## Release Artifacts (`v1.0.0`, built with `--features tls`)
+## Release Artifacts (`v1.1.0`, built with `--features tls`)
 
 | Artifact | Size | SHA-256 | Notes |
 | --- | ---: | --- | --- |
-| `pb_1.0.0_amd64.deb` | `2,077,902 B` (1.98 MiB) | `65d647a0df7da6f2849ebb2f5c37c6fb6cbff3b1806b5d010bd405b0c85b86d7` | Static `x86_64-unknown-linux-musl` binary (`5,313,896 B`) + systemd units |
-| `pb_1.0.0_arm64.deb` | `1,889,096 B` (1.80 MiB) | `a924924e15ff54a1b6baec84d750ddc59932e567902fe7c0e77c06eee3cfd0ff` | Static `aarch64-unknown-linux-musl` binary (`4,207,440 B`) + systemd units |
-| `pb.exe` | `5,790,720 B` (5.52 MiB) | `6fe12e4a86a70e2adaa86f0deed857cc95ecd1ddf84fe9e65ffd7e26e4d041df` | Windows `x86_64` standalone CLI |
-| `pb_core.dll` | `2,862,080 B` (2.73 MiB) | `af8ab2efe51d183eb3b225ee64794787f6d38457aa7471046a083770af1f41f8` | Windows `x86_64` C-ABI library (`ABI v4` + `pb_fleet` `ABI v1`) |
-| `libpb_core.so` | `2,515,760 B` (2.40 MiB) | `60e73ddc3fe3fc80d6ed5abde8ea78a87b00dd6a7c5f45874cedb498e35a47a5` | Linux `x86_64-unknown-linux-gnu` C-ABI library (18 exported `pb_*` symbols) |
+| `pb_1.1.0_amd64.deb` | `2,336,704 B` (2.23 MiB) | `ef22b73eedc119b40d57d177e1148b17b313198a7fff451bc812d2e382690fa5` | Static `x86_64-unknown-linux-musl` binary + systemd units |
+| `pb_1.1.0_arm64.deb` | `2,130,190 B` (2.03 MiB) | `f46f89ddc0295a313677887152df6591ced706009b8f1f00abc0476b64843b2b` | Static `aarch64-unknown-linux-musl` binary + systemd units |
+| `pb.exe` | `6,684,672 B` (6.38 MiB) | `371ebc8b0c66e52df8c2aca00ed90f801ce8667f2fad968e1ffe3b66af836ea7` | Windows `x86_64` standalone CLI |
+| `pb_core.dll` | `3,270,144 B` (3.12 MiB) | `86b9a08984643276c54954a4ff1e3c0e5d1d72cf634d2276e33c98c438302bd0` | Windows `x86_64` C-ABI library |
+| `libpb_core.so` | `3,136,680 B` (2.99 MiB) | `27fcefab7123a4450ed738d677ede7981b892fbc88e8b12f8f7b6bd4db5cb671` | Linux `x86_64-unknown-linux-gnu` C-ABI library |
+| `libpb_core_aarch64.so` | `2,569,216 B` (2.45 MiB) | `d1d489ad9b5214ce61726da8bb5ff028591c5b6413f9e31217af4a41c1124d89` | Linux `aarch64-unknown-linux-gnu` C-ABI library |
+| `pb-unpack` | `1,606,760 B` (1.53 MiB) | `fe753953aad037d73e10dd4239b5e2e4a7660ee74662cf6a63525653d167ebe4` | Linux `x86_64` standalone read-only/zero-DRM unpacker & verifier |
+| `pb-unpack-arm64` | `1,323,768 B` (1.26 MiB) | `9f0c74d6fd27250dd1acd9af4f7c60cc3996e0657b761c124b93b81dfe95ee6b` | Linux `aarch64` standalone read-only/zero-DRM unpacker & verifier |
+| `pb-unpack.exe` | `1,249,792 B` (1.19 MiB) | `66a4f7182008952ca74283d49a663a0e0a487b9ab181547db928ad12792efac3` | Windows `x86_64` standalone read-only/zero-DRM unpacker & verifier |
 
 * **TLS vs zero-crate builds:** The release binaries above are compiled with `--features tls` (`rustls@0.23.49`, `ring@0.17.14`, `webpki-roots@0.26.11`, `rustls-pemfile@2.2.0`), enabling native `https://` with strict certificate validation and `--ca-cert <pem>` / `SSL_CERT_FILE` support. Building with `--no-default-features` yields a pure Rust `std`-only binary (`external_crates: 0`). `pb audit sbom` reports the truthful crate count for whichever build is executed (`4` for TLS release binaries, `0` for `std`-only builds).
 
 Verify installed `.deb`:
 ```bash
-sudo dpkg -i pb_1.0.0_amd64.deb   # or pb_1.0.0_arm64.deb
+sudo dpkg -i pb_1.1.0_amd64.deb   # or pb_1.1.0_arm64.deb
 pb audit sbom --out pb.sbom.json  # CycloneDX 1.5 JSON with live binary SHA-256
 ```
 
 ---
-
 ## Open Specification & Bus-Factor Mitigation
 
 * **`PBF3_SPEC.md`** — Byte-level `PBF3` container specification (`PBM3` metadata, `PBW3` windows, `PBR3` raw-exact markers, trailer, BE64 EOF locator, CRC32 / `sha256_8` / HMAC-SHA256, layout IDs `0..=13`, `CdrKind 0..=8`, `fleet_recover`).
@@ -51,7 +54,7 @@ pb audit sbom --out pb.sbom.json  # CycloneDX 1.5 JSON with live binary SHA-256
   * Built-in `foxglove.websocket.v1` + HTTP `Range` viewer (`pb fleet serve`).
   * C-ABI header (`include/pb_fleet.h`, C99 `-std=c99` and C++17 `-std=c++17` clean under `-Wall -Wextra -Werror`) with direct crash-safe `LivePbfWriter` and verified `libpb_core.so` runtime link smoke test.
   * Zero-dependency Python SDK (`python/pb_reader/`) for streaming `.pbf` straight into NumPy/Python with zero unpack to disk, plus a `LeRobotDataset v3.0` exporter (`pyarrow` Parquet or pure-stdlib JSONL+bin fallback).
-  * ROS 2 `rosbag2_storage` plugin scaffold (`deploy/ros2_storage_pb/`, audited against `include/pb_fleet.h`).
+  * ROS 2 `rosbag2_storage` plugin (`deploy/ros2_storage_pb/`), CI-verified on Humble, Jazzy, and Lyrical (`amd64`) with `$ORIGIN` RPATH resolution and live `ros2 bag record -s pb` -> `PBF3` -> `MCAP` round-trip tests.
 * **Zero-Trust Fleet Hub, Native TLS & BYO Storage:**
   * `pb hub serve` with RBAC (`admin`, `robot`, `auditor`), resumable `256 KiB` chunked uploads, remote trigger policy push, and per-robot **Ed25519 request signing (`PB-HUB-REQ-V1`)** with bounded nonce replay protection (`--require-robot-sig`, `--robot-keys-dir`).
   * Unified `pb_http.rs` TLS client (`--features tls`) routing both Hub and S3 clients over native `https://` with strict cert verification and `--ca-cert <pem>` / `SSL_CERT_FILE`.
@@ -80,9 +83,17 @@ Full raw 10-run tables, per-topic breakdowns, competitor baselines, and `ru_maxr
 
 \* **`robotis_ev_button_push.mcap` note:** Input bag has `2,016` non-monotonic `log_time` transitions across chunks; `pb fleet unpack` outputs chronological order (`0` non-monotonic). In Sprint 5.1, `pb fleet bench` exits **`0`** on **10 / 10** runs with `PASS (SHA-256 msgs exact, chronologically normalized from non-monotonic input)` via O(1)-RAM commutative 256-bit multiset verification + schema/channel checks.
 
-### 2. ARM64 Functional Verification (`qemu-aarch64` Emulation Only)
-* **`pb_1.0.0_arm64.deb`** passed `pb audit sbom` (`target=aarch64-linux`, `external_crates=4`) and `realistic_50mb.mcap` round-trip verification (`lossless`: `20.96 MiB`, `2.39x`, PASS; `quant 1mm`: `9.31 MiB`, `5.37x`, PASS). Emulated speeds (`33.8–78.4 MB/s`) are **not** representative of native Jetson Orin hardware throughput.
+### 2. Native ARM64 Benchmark (4-core Neoverse-N2, `ubuntu-24.04-arm`, `v1.1.0`)
 
+Measured natively on GitHub Actions `ubuntu-24.04-arm` (`4` vCPUs, ARM Neoverse-N2) using `pb_1.1.0_arm64.deb` and `pb-unpack-arm64` on real `MOLAorg/greenbot-dataset` (`2022-10-26_2.mcap`, `704,531,592 B` / `671.89 MiB` uncompressed):
+
+| Mode | `.pbf` Size | Ratio | 3-Run Median Pack / Unpack | Pack / Unpack Peak RSS |
+| --- | ---: | ---: | ---: | ---: |
+| `lossless` (balanced) | `165.95 MiB` (`174,006,453 B`) | `4.05x` | `214.1` / `582.5 MiB/s` | `435.1` / `396.1 MiB` |
+| `Q1 1mm` (balanced) | `71.64 MiB` (`75,116,912 B`) | `9.38x` | `500.7` / `1007.3 MiB/s` | `407.0` / `538.6 MiB` |
+
+* **Bounded-RAM Unpack Parity (Q1 1mm):** `pb fleet unpack` unbounded (`0.67 s`, `557.79 MiB` RSS) matched exact SHA-256 against `pb fleet unpack --max-ram 64M` (`5.06 s`, `142.85 MiB` RSS), `pb fleet unpack --profile edge` (`4.14 s`, `142.77 MiB` RSS), and `pb-unpack unpack --max-ram 64M` (`3.24 s`, `141.44 MiB` RSS).
+* **Signed Materialize & Receipts:** `pb fleet materialize --max-ram 64M --ed25519-key <ephemeral>`, `pb fleet verify-receipt`, and `pb-unpack verify-receipt` all passed natively on `aarch64`.
 ### 3. Synthetic Depth Codec (`640x480`, 30 frames, `FleetLevel::Fast`, Windows unit bench)
 
 | Stream / Mode | Raw Size | Packed Size | Ratio | Encode MB/s | Decode MB/s |
@@ -140,14 +151,16 @@ export_lerobot_v3("recording.pbf", "./lerobot_out", topics=["/ouster/points"], f
 
 ## Verification & Testing (v1.1.0)
 
-- **Core release test suites (`0` compiler warnings):** **143/143** (`no-default-features`), **144/144** (`eval`), **144/144** (`tls`), plus CLI and `pb-unpack` parity suites — all passing.
-- **Untrusted-input security testing (ASan):** **5,058,552 executions** across 4 parser boundaries (`PBF3`, ROS CDR, Stage-2 lanes, Fleet Hub HTTP) — **0 remaining crashes or OOMs**.
+- **Core release test suites (`0` compiler warnings):** **143/143** (`no-default-features`), **144/144** (`eval`), **144/144** (`tls`), plus CLI and `pb-unpack` parity suites -- all passing.
+- **ROS 2 LTS Storage Plugin CI (Humble / Jazzy / Lyrical, `amd64`):** Live `colcon build`, `$ORIGIN` RPATH verification (no `LD_LIBRARY_PATH`), `pluginlib` discovery, and `ros2 bag record -s pb` -> `PBF3` -> `pb-unpack verify` -> `MCAP v0` exact message-count round-trip -- all 3 LTS distros green.
+- **Native ARM64 CI (`ubuntu-24.04-arm`, Neoverse-N2):** 3-run median Greenbot benchmarks, bounded-RAM SHA-256 unpack parity (`pb` vs `pb-unpack`), and Ed25519 receipt verification -- all passing.
+- **Untrusted-input security testing (ASan):** **5,058,552 executions** across 4 parser boundaries (`PBF3`, ROS CDR, Stage-2 lanes, Fleet Hub HTTP) -- **0 remaining crashes or OOMs**.
 - **Artifact integrity:** Verify all binaries against `SHA256SUMS.txt` and inspect or unpack `.pbf` archives offline via `open_reader/pbf_inspect.py` or stripped, zero-DRM `pb-unpack`.
----
 
+---
 ## Known Limitations (Transparency Note)
 
-* **Native ARM64 & depth hardware benchmarks:** ARM64 verification was performed under `qemu-aarch64` user-mode emulation; native NVIDIA Jetson Orin throughput and real RealSense/Orbbec depth bags have not yet been benchmarked.
-* **ROS 2 plugin live build:** `include/pb_fleet.h` passes strict `gcc -std=c99` / `g++ -std=c++17` checks and `libpb_core.so` passes a C99 runtime smoke test, and `deploy/ros2_storage_pb/src/pb_storage_plugin.cpp` has been ABI-audited line-by-line, but live `colcon build` / `ros2 bag record -s pb` has not yet been executed in a ROS 2 container (`/opt/ros` and `docker` were absent in the build environment).
+* **Edge Jetson & depth hardware benchmarks:** Native ARM64 throughput is verified on a 4-core Neoverse-N2 server runner (`ubuntu-24.04-arm`); physical NVIDIA Jetson Orin hardware benchmarks and real RealSense/Orbbec depth bags have not yet been measured.
+* **ROS 2 CLI preset extension & ARM64 ROS containers:** `rosbag2_storage_pb` is live CI-tested on Humble, Jazzy, and Lyrical (`amd64`), including the Jazzy/Lyrical `'n'`/`'none'` preset fallback; a Python `ros2bag.storage_plugin_cli_extension` (to list `pb` presets in `--help`) and native `arm64` ROS 2 container builds are planned next.
 * **Independent inspector scope:** `open_reader/pbf_inspect.py` verifies container framing, CRC32, `sha256_8`, and HMAC-SHA256 only — it does not decompress sensor payloads.
 * **Crypto on ARM64:** `sha256.rs` uses portable scalar SHA-256 on `aarch64` (ARMv8 Crypto Extension intrinsics not yet added).
