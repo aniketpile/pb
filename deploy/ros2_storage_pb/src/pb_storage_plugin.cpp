@@ -176,7 +176,7 @@ bool parse_bool_val(const std::string & raw, uint32_t & out)
 void apply_preset(const std::string & raw_preset, WriterConfig & cfg)
 {
   const std::string p = lower_copy(trim_copy(raw_preset));
-  if (p.empty() || p == "default" || p == "none" || p == "lossless" || p == "lossless_fast") {
+  if (p.empty() || p == "default" || p == "none" || p == "n" || p == "lossless" || p == "lossless_fast") {
     cfg.precision_um = 0;
     cfg.fast_mode = 1;
     cfg.window_sec = kDefaultWindowSec;
