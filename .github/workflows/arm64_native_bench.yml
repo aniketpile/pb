@@ -1,0 +1,335 @@
+name: Native ARM64 Benchmark (ubuntu-24.04-arm)
+
+on:
+  workflow_dispatch:
+    inputs:
+      bag_url:
+        description: "Optional MCAP download URL (defaults to MOLAorg/greenbot-dataset 2022-10-26_2.mcap)"
+        required: false
+        default: "https://huggingface.co/datasets/MOLAorg/greenbot-dataset/resolve/main/sequences/2022-10-26/2022-10-26_2.mcap"
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  arm64-native-bench:
+    name: Native ARM64 Neoverse Benchmark
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Zero-source-leak check on public release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          if find public_release -type f \( -name '*.rs' -o -name 'Cargo.toml' -o -name '*.key' -o -name '*.pem' \) | grep -q .; then
+            echo "ERROR: Unexpected source or key file found in public_release/!" >&2
+            exit 1
+          fi
+          echo "PASS: public_release/ contains zero source or private key files."
+
+      - name: Install utilities and v1.1.0 arm64 binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          DEBIAN_FRONTEND=noninteractive sudo apt-get install -y --no-install-recommends \
+            time curl python3 file binutils coreutils
+          sudo dpkg -i public_release/pb_1.1.0_arm64.deb
+          sudo install -m 0755 public_release/pb-unpack-arm64 /usr/local/bin/pb-unpack
+
+          ARCH="$(uname -m)"
+          echo "ARCH=$ARCH"
+          test "$ARCH" = "aarch64"
+          file /usr/local/bin/pb /usr/local/bin/pb-unpack
+          pb --version
+          pb-unpack --version
+          uname -a
+          lscpu
+
+      - name: Fetch greenbot MCAP (or generate deterministic 50 MiB fallback)
+        shell: bash
+        env:
+          BAG_URL: ${{ github.event.inputs.bag_url || 'https://huggingface.co/datasets/MOLAorg/greenbot-dataset/resolve/main/sequences/2022-10-26/2022-10-26_2.mcap' }}
+        run: |
+          set -euo pipefail
+          WORK="/tmp/pb_arm64_bench"
+          rm -rf "$WORK"
+          mkdir -p "$WORK"
+          RAW_BAG="$WORK/bench_raw.mcap"
+          DATASET_MODE="synthetic_50mb_fallback"
+
+          echo "Attempting download: $BAG_URL"
+          if curl -fL --retry 3 --retry-delay 5 --max-time 300 -o "$WORK/source.mcap" "$BAG_URL"; then
+            SRC_SZ="$(stat -c '%s' "$WORK/source.mcap")"
+            echo "Downloaded source.mcap: $SRC_SZ bytes"
+            if [ "$SRC_SZ" -gt 10485760 ]; then
+              # Normalize via pb lossless pack->unpack so input is uncompressed MCAP v0
+              pb fleet pack "$WORK/source.mcap" "$WORK/norm.pbf" --level fast
+              pb fleet unpack "$WORK/norm.pbf" "$RAW_BAG"
+              rm -f "$WORK/source.mcap" "$WORK/norm.pbf"
+              RAW_SZ="$(stat -c '%s' "$RAW_BAG")"
+              echo "Normalized raw MCAP: $RAW_SZ bytes"
+              if [ "$RAW_SZ" -eq 704517006 ]; then
+                DATASET_MODE="greenbot_raw"
+              else
+                DATASET_MODE="custom_raw_${RAW_SZ}"
+              fi
+            fi
+          fi
+
+          if [ "$DATASET_MODE" = "synthetic_50mb_fallback" ]; then
+            echo "WARN: External bag download unavailable/throttled; generating deterministic 50 MiB multi-sensor MCAP fallback."
+            python3 - "$RAW_BAG" <<'PY'
+          import math, struct, sys
+
+          out_path = sys.argv[1]
+
+          def rec(op, body):
+              return bytes([op]) + struct.pack('<Q', len(body)) + body
+
+          def s_str(s):
+              b = s.encode('utf-8')
+              return struct.pack('<I', len(b)) + b
+
+          def cdr_str(s):
+              b = s.encode('utf-8') + b'\x00'
+              pad = (4 - (len(b) % 4)) % 4
+              return struct.pack('<I', len(b)) + b + (b'\x00' * pad)
+
+          def make_pc2(frame_idx, ts_ns, n_pts=4096):
+              sec = ts_ns // 1_000_000_000
+              nsec = ts_ns % 1_000_000_000
+              hdr = bytearray(b'\x00\x01\x00\x00')
+              hdr += struct.pack('<iI', sec, nsec)
+              hdr += cdr_str('lidar_link')
+              hdr += struct.pack('<II', 1, n_pts)
+              fields = [('x', 0, 7, 1), ('y', 4, 7, 1), ('z', 8, 7, 1), ('intensity', 12, 7, 1)]
+              hdr += struct.pack('<I', len(fields))
+              for name, off, dt, cnt in fields:
+                  hdr += cdr_str(name)
+                  hdr += struct.pack('<IB', off, dt)
+                  while (len(hdr) - 4) % 4 != 0:
+                      hdr += b'\x00'
+                  hdr += struct.pack('<I', cnt)
+              hdr += struct.pack('<B', 0)  # is_bigendian
+              while (len(hdr) - 4) % 4 != 0:
+                  hdr += b'\x00'
+              hdr += struct.pack('<II', 16, n_pts * 16)
+              data_len = n_pts * 16
+              hdr += struct.pack('<I', data_len)
+              pts = bytearray(data_len)
+              for i in range(n_pts):
+                  a = i * 0.01 + frame_idx * 0.03
+                  struct.pack_into('<ffff', pts, i * 16,
+                                   10.0 + math.sin(a) * 5.0,
+                                   math.cos(a) * 5.0,
+                                   -1.0 + 0.002 * frame_idx + 0.0005 * (i & 63),
+                                   float((i * 3 + frame_idx) & 255))
+              hdr += pts
+              hdr += struct.pack('<B', 1)  # is_dense
+              return bytes(hdr)
+
+          def make_imu(frame_idx, ts_ns):
+              sec = ts_ns // 1_000_000_000
+              nsec = ts_ns % 1_000_000_000
+              b = bytearray(b'\x00\x01\x00\x00')
+              b += struct.pack('<iI', sec, nsec)
+              b += cdr_str('imu_link')
+              while (len(b) - 4) % 8 != 0:
+                  b += b'\x00'
+              vals = [0.0, 0.0, 0.0, 1.0] + [0.0]*9 + [0.01*frame_idx, -0.02, 0.005] + [0.0]*9 + [0.1, -0.1, 9.81] + [0.0]*9
+              b += struct.pack('<' + 'd'*len(vals), *vals)
+              return bytes(b)
+
+          with open(out_path, 'wb') as f:
+              f.write(b'\x89MCAP0\r\n')
+              f.write(rec(0x01, s_str('ros2') + s_str('pb-arm64-fallback')))
+              f.write(rec(0x03, struct.pack('<H', 1) + s_str('sensor_msgs/msg/PointCloud2') + s_str('ros2msg') + s_str('')))
+              f.write(rec(0x03, struct.pack('<H', 2) + s_str('sensor_msgs/msg/Imu') + s_str('ros2msg') + s_str('')))
+              f.write(rec(0x03, struct.pack('<H', 3) + s_str('std_msgs/msg/String') + s_str('ros2msg') + s_str('')))
+              f.write(rec(0x04, struct.pack('<HH', 1, 1) + s_str('/lidar/points') + s_str('cdr') + struct.pack('<I', 0)))
+              f.write(rec(0x04, struct.pack('<HH', 2, 2) + s_str('/imu/data') + s_str('cdr') + struct.pack('<I', 0)))
+              f.write(rec(0x04, struct.pack('<HH', 3, 3) + s_str('/status') + s_str('cdr') + struct.pack('<I', 0)))
+              base_ns = 1_700_000_000_000_000_000
+              # ~800 PC2 frames * ~65.7 KiB = ~52.5 MiB
+              for i in range(800):
+                  ts = base_ns + i * 50_000_000
+                  pc = make_pc2(i, ts)
+                  f.write(rec(0x05, struct.pack('<HIQQ', 1, i, ts, ts) + pc))
+                  imu = make_imu(i, ts + 1_000_000)
+                  f.write(rec(0x05, struct.pack('<HIQQ', 2, i, ts + 1_000_000, ts + 1_000_000) + imu))
+                  if i % 10 == 0:
+                      st = b'\x00\x01\x00\x00' + cdr_str(f'frame-{i}')
+                      f.write(rec(0x05, struct.pack('<HIQQ', 3, i // 10, ts + 2_000_000, ts + 2_000_000) + st))
+              f.write(rec(0x02, struct.pack('<I', 0)))
+              f.write(rec(0x0F, struct.pack('<QQI', 0, 0, 0)))
+              f.write(b'\x89MCAP0\r\n')
+          PY
+          fi
+
+          echo "DATASET_MODE=$DATASET_MODE" >> "$GITHUB_ENV"
+          echo "RAW_BAG=$RAW_BAG" >> "$GITHUB_ENV"
+          echo "RAW_BYTES=$(stat -c '%s' "$RAW_BAG")" >> "$GITHUB_ENV"
+
+      - name: Run 3-run median ARM64 benchmark, RSS cap, parity, and receipt checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          WORK="/tmp/pb_arm64_bench"
+          REPORT="arm64_native_benchmark_report.md"
+
+          python3 - "$WORK" "$RAW_BAG" "$DATASET_MODE" "$RAW_BYTES" "$REPORT" <<'PY'
+          import hashlib, os, re, statistics, subprocess, sys, time
+
+          work, raw_bag, mode, raw_bytes_s, report_path = sys.argv[1:]
+          raw_bytes = int(raw_bytes_s)
+          raw_mib = raw_bytes / (1024 * 1024)
+
+          def run_timed(cmd):
+              t0 = time.perf_counter()
+              proc = subprocess.run(['/usr/bin/time', '-v'] + cmd, capture_output=True, text=True)
+              dt = time.perf_counter() - t0
+              if proc.returncode != 0:
+                  raise RuntimeError(f"Command failed ({proc.returncode}): {' '.join(cmd)}\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}")
+              m = re.search(r'Maximum resident set size \(kbytes\):\s*(\d+)', proc.stderr)
+              rss_mib = (int(m.group(1)) / 1024.0) if m else 0.0
+              return dt, rss_mib, proc.stdout
+
+          def sha256_file(path):
+              h = hashlib.sha256()
+              with open(path, 'rb') as f:
+                  for chunk in iter(lambda: f.read(1 << 20), b''):
+                      h.update(chunk)
+              return h.hexdigest()
+
+          results = []
+          for label, pbf_name, pack_extra in [
+              ("Lossless (balanced)", "ll_bal.pbf", ["--level", "balanced"]),
+              ("Q1 1mm (balanced)", "q1_bal.pbf", ["--precision", "1mm", "--level", "balanced"]),
+          ]:
+              pbf_path = os.path.join(work, pbf_name)
+              out_path = os.path.join(work, pbf_name + ".unpacked.mcap")
+              p_times, u_times, p_rss, u_rss = [], [], [], []
+              for _ in range(3):
+                  if os.path.exists(pbf_path):
+                      os.remove(pbf_path)
+                  dt_p, rss_p, _ = run_timed(['pb', 'fleet', 'pack', raw_bag, pbf_path] + pack_extra)
+                  p_times.append(dt_p)
+                  p_rss.append(rss_p)
+                  if os.path.exists(out_path):
+                      os.remove(out_path)
+                  dt_u, rss_u, _ = run_timed(['pb', 'fleet', 'unpack', pbf_path, out_path])
+                  u_times.append(dt_u)
+                  u_rss.append(rss_u)
+              pbf_bytes = os.path.getsize(pbf_path)
+              results.append({
+                  "label": label,
+                  "pbf_path": pbf_path,
+                  "pbf_bytes": pbf_bytes,
+                  "pbf_mib": pbf_bytes / (1024 * 1024),
+                  "ratio": raw_bytes / pbf_bytes,
+                  "pack_mibs": raw_mib / statistics.median(p_times),
+                  "unpack_mibs": raw_mib / statistics.median(u_times),
+                  "pack_rss": statistics.median(p_rss),
+                  "unpack_rss": statistics.median(u_rss),
+              })
+
+          # Exact greenbot byte-size lock check when running on real greenbot_raw
+          q1_bytes = results[1]["pbf_bytes"]
+          size_lock_status = "N/A (fallback/custom dataset)"
+          if mode == "greenbot_raw":
+              if q1_bytes != 75116944:
+                  raise RuntimeError(f"greenbot Q1 bal size mismatch: got {q1_bytes}, expected 75116944")
+              size_lock_status = "EXACT PASS (`75,116,944 B`)"
+
+          # Peak RSS comparison on Q1 1mm (unbounded vs --max-ram 64M vs --profile edge)
+          q1_pbf = results[1]["pbf_path"]
+          u_unb = os.path.join(work, "u_unb.mcap")
+          u_64m = os.path.join(work, "u_64m.mcap")
+          u_edge = os.path.join(work, "u_edge.mcap")
+          u_pb_unp = os.path.join(work, "u_pb_unpack_64m.mcap")
+
+          dt_unb, rss_unb, _ = run_timed(['pb', 'fleet', 'unpack', q1_pbf, u_unb])
+          dt_64m, rss_64m, _ = run_timed(['pb', 'fleet', 'unpack', q1_pbf, u_64m, '--max-ram', '64M'])
+          dt_edge, rss_edge, _ = run_timed(['pb', 'fleet', 'unpack', q1_pbf, u_edge, '--profile', 'edge'])
+          dt_upk, rss_upk, _ = run_timed(['pb-unpack', 'unpack', q1_pbf, u_pb_unp, '--max-ram', '64M'])
+
+          h_unb = sha256_file(u_unb)
+          h_64m = sha256_file(u_64m)
+          h_edge = sha256_file(u_edge)
+          h_upk = sha256_file(u_pb_unp)
+          if not (h_unb == h_64m == h_edge == h_upk):
+              raise RuntimeError(f"SHA-256 parity mismatch:\n  unb ={h_unb}\n  64m ={h_64m}\n  edge={h_edge}\n  upk ={h_upk}")
+
+          # Materialize + verify-receipt with ephemeral Ed25519 keypair in /tmp
+          k_priv = os.path.join(work, "eph.priv")
+          k_pub = os.path.join(work, "eph.pub")
+          mat_mcap = os.path.join(work, "mat.mcap")
+          subprocess.run(['pb', 'keygen', '--out-priv', k_priv, '--out-pub', k_pub], check=True)
+          subprocess.run(['pb', 'fleet', 'materialize', q1_pbf, mat_mcap, '--max-ram', '64M', '--ed25519-key', k_priv], check=True)
+          subprocess.run(['pb', 'fleet', 'verify-receipt', mat_mcap, mat_mcap + '.pb_receipt.json', '--pubkey', k_pub, '--pbf', q1_pbf], check=True)
+          subprocess.run(['pb-unpack', 'verify-receipt', mat_mcap, mat_mcap + '.pb_receipt.json', '--pubkey', k_pub, '--pbf', q1_pbf], check=True)
+          os.remove(k_priv)
+
+          cpu_model = subprocess.check_output("lscpu | grep -E 'Model name|Architecture|CPU\\(s\\):' | head -n 5", shell=True, text=True).strip()
+          pb_ver = subprocess.check_output(['pb', '--version'], text=True).strip()
+          up_ver = subprocess.check_output(['pb-unpack', '--version'], text=True).strip()
+
+          lines = [
+              "# Native ARM64 Benchmark Report (`ubuntu-24.04-arm`)",
+              "",
+              f"- **Binaries:** `{pb_ver}` | `{up_ver}`",
+              f"- **Dataset:** `{mode}` (`{raw_bytes:,} B` / `{raw_mib:.2f} MiB` uncompressed)",
+              f"- **Greenbot Q1 Size Lock:** {size_lock_status}",
+              "- **Hardware:**",
+              "```text",
+              cpu_model,
+              "```",
+              "",
+              "## 3-Run Median Throughput & Compression",
+              "",
+              "| Mode | `.pbf` Size (B) | MiB | Ratio | Pack (MiB/s) | Unpack (MiB/s) | Pack Peak RSS | Unpack Peak RSS |",
+              "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+          ]
+          for r in results:
+              lines.append(
+                  f"| {r['label']} | {r['pbf_bytes']:,} | {r['pbf_mib']:.2f} | {r['ratio']:.2f}x | "
+                  f"{r['pack_mibs']:.1f} | {r['unpack_mibs']:.1f} | {r['pack_rss']:.1f} MiB | {r['unpack_rss']:.1f} MiB |"
+              )
+
+          lines += [
+              "",
+              "## Q1 Unpack Peak RSS & Exact SHA-256 Parity",
+              "",
+              "| Command | Time (s) | Peak RSS (MiB) | SHA-256 Parity |",
+              "| --- | ---: | ---: | --- |",
+              f"| `pb fleet unpack` (unbounded) | {dt_unb:.2f} | {rss_unb:.2f} | baseline (`{h_unb[:16]}...`) |",
+              f"| `pb fleet unpack --max-ram 64M` | {dt_64m:.2f} | {rss_64m:.2f} | **EXACT MATCH** |",
+              f"| `pb fleet unpack --profile edge` | {dt_edge:.2f} | {rss_edge:.2f} | **EXACT MATCH** |",
+              f"| `pb-unpack unpack --max-ram 64M` | {dt_upk:.2f} | {rss_upk:.2f} | **EXACT MATCH** |",
+              "",
+              "## Signed Materialize & Receipt Verification",
+              "",
+              "- `pb fleet materialize --max-ram 64M --ed25519-key <ephemeral>`: **PASS**",
+              "- `pb fleet verify-receipt`: **PASS**",
+              "- `pb-unpack verify-receipt`: **PASS**",
+              "",
+          ]
+          report_text = "\n".join(lines)
+          with open(report_path, 'w', encoding='utf-8') as f:
+              f.write(report_text)
+          print(report_text)
+          PY
+
+          cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload ARM64 benchmark report
+        uses: actions/upload-artifact@v7
+        with:
+          name: arm64-native-benchmark-report
+          path: arm64_native_benchmark_report.md
+          if-no-files-found: error

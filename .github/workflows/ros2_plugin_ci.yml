@@ -1,0 +1,162 @@
+name: ROS 2 Storage Plugin CI (Humble / Jazzy / Lyrical)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "deploy/ros2_storage_pb/**"
+      - "include/pb_fleet.h"
+      - "public_release/libpb_core.so"
+      - "public_release/pb-unpack"
+      - ".github/workflows/ros2_plugin_ci.yml"
+  pull_request:
+    paths:
+      - "deploy/ros2_storage_pb/**"
+      - "include/pb_fleet.h"
+      - "public_release/libpb_core.so"
+      - "public_release/pb-unpack"
+      - ".github/workflows/ros2_plugin_ci.yml"
+
+jobs:
+  build-and-smoke-test:
+    name: ROS 2 ${{ matrix.distro }} (amd64)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: [humble, jazzy, lyrical]
+    container:
+      image: ros:${{ matrix.distro }}-ros-base
+    env:
+      ROS_DISTRO: ${{ matrix.distro }}
+      PLUGIN_VERSION: "1.1.0"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Zero-source-leak check on staged plugin inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          if find deploy/ros2_storage_pb include public_release -name '*.rs' | grep -q .; then
+            echo "ERROR: Rust source file detected in plugin inputs!" >&2
+            exit 1
+          fi
+          if find deploy/ros2_storage_pb include public_release -name 'Cargo.toml' | grep -q .; then
+            echo "ERROR: Cargo.toml detected in plugin inputs!" >&2
+            exit 1
+          fi
+          echo "PASS: Zero .rs files or Cargo.toml in plugin inputs."
+
+      - name: Install ROS 2 rosbag2 build and test dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            "ros-${ROS_DISTRO}-rosbag2" \
+            "ros-${ROS_DISTRO}-rosbag2-storage" \
+            "ros-${ROS_DISTRO}-sensor-msgs" \
+            "ros-${ROS_DISTRO}-std-msgs" \
+            python3-colcon-common-extensions \
+            dpkg-dev \
+            binutils
+
+      - name: Stage isolated plugin workspace (public header + precompiled binaries only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/pb_sdk/include /tmp/pb_sdk/lib /tmp/pb_sdk/bin
+          mkdir -p /tmp/pb_ros2_ws/src/rosbag2_storage_pb
+
+          cp -f include/pb_fleet.h /tmp/pb_sdk/include/pb_fleet.h
+          cp -f public_release/libpb_core.so /tmp/pb_sdk/lib/libpb_core.so
+          cp -f public_release/pb-unpack /tmp/pb_sdk/bin/pb-unpack
+          chmod 0755 /tmp/pb_sdk/bin/pb-unpack
+
+          cp -a deploy/ros2_storage_pb/. /tmp/pb_ros2_ws/src/rosbag2_storage_pb/
+          chmod +x /tmp/pb_ros2_ws/src/rosbag2_storage_pb/smoke_test_ros2.sh
+
+      - name: Build rosbag2_storage_pb with colcon
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +u
+          source "/opt/ros/${ROS_DISTRO}/setup.bash"
+          set -u
+          cd /tmp/pb_ros2_ws
+          colcon build --packages-select rosbag2_storage_pb \
+            --event-handlers console_direct+ \
+            --cmake-args \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DPB_CORE_INCLUDE_DIR=/tmp/pb_sdk/include \
+              -DPB_CORE_LIB_DIR=/tmp/pb_sdk/lib
+
+      - name: Verify $ORIGIN RPATH and runtime library resolution (no LD_LIBRARY_PATH)
+        shell: bash
+        run: |
+          set -euo pipefail
+          PLUGIN_SO="/tmp/pb_ros2_ws/install/rosbag2_storage_pb/lib/libpb_storage_plugin.so"
+          test -f "$PLUGIN_SO"
+          test -f "/tmp/pb_ros2_ws/install/rosbag2_storage_pb/lib/libpb_core.so"
+          readelf -d "$PLUGIN_SO" | grep -E 'NEEDED|RUNPATH|RPATH'
+          readelf -d "$PLUGIN_SO" | grep -q 'libpb_core.so'
+          readelf -d "$PLUGIN_SO" | grep -q '\$ORIGIN'
+          env -u LD_LIBRARY_PATH ldd "$PLUGIN_SO" | tee /tmp/plugin_ldd.txt
+          if grep -q 'not found' /tmp/plugin_ldd.txt; then
+            echo "ERROR: Unresolved shared library detected!" >&2
+            exit 1
+          fi
+          echo "PASS: libpb_core.so resolves via \$ORIGIN with zero LD_LIBRARY_PATH hacks."
+
+      - name: Run live ROS 2 smoke test (ros2 bag record -s pb -> PBF3 -> MCAP)
+        shell: bash
+        run: |
+          set -euo pipefail
+          /tmp/pb_ros2_ws/src/rosbag2_storage_pb/smoke_test_ros2.sh \
+            /tmp/pb_ros2_ws/install \
+            /tmp/pb_sdk/bin/pb-unpack
+
+      - name: Package tarball and Debian (.deb) artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/artifacts
+          TAR_PATH="/tmp/artifacts/ros2-pb-plugin-${ROS_DISTRO}-amd64.tar.gz"
+          PKG_STAGE="/tmp/pb_plugin_tar"
+          rm -rf "$PKG_STAGE"
+          mkdir -p "$PKG_STAGE/bin"
+          cp -a /tmp/pb_ros2_ws/install/rosbag2_storage_pb/. "$PKG_STAGE/"
+          cp -f /tmp/pb_sdk/bin/pb-unpack "$PKG_STAGE/bin/pb-unpack"
+          tar -C "$PKG_STAGE" -czf "$TAR_PATH" .
+
+          DEB_ROOT="/tmp/pb_deb/ros-${ROS_DISTRO}-rosbag2-storage-pb_${PLUGIN_VERSION}_amd64"
+          rm -rf "$DEB_ROOT"
+          mkdir -p "$DEB_ROOT/DEBIAN" "$DEB_ROOT/opt/ros/${ROS_DISTRO}" "$DEB_ROOT/usr/local/bin"
+          cp -a /tmp/pb_ros2_ws/install/rosbag2_storage_pb/lib "$DEB_ROOT/opt/ros/${ROS_DISTRO}/"
+          cp -a /tmp/pb_ros2_ws/install/rosbag2_storage_pb/share "$DEB_ROOT/opt/ros/${ROS_DISTRO}/"
+          cp -a /tmp/pb_ros2_ws/install/rosbag2_storage_pb/include "$DEB_ROOT/opt/ros/${ROS_DISTRO}/"
+          cp -f /tmp/pb_sdk/bin/pb-unpack "$DEB_ROOT/usr/local/bin/pb-unpack"
+
+          cat > "$DEB_ROOT/DEBIAN/control" <<EOF
+          Package: ros-${ROS_DISTRO}-rosbag2-storage-pb
+          Version: ${PLUGIN_VERSION}
+          Section: misc
+          Priority: optional
+          Architecture: amd64
+          Depends: ros-${ROS_DISTRO}-rosbag2-storage, ros-${ROS_DISTRO}-pluginlib, ros-${ROS_DISTRO}-rcutils
+          Maintainer: Project Binary <pileaniket5@gmail.com>
+          Description: Project Binary (.pbf / PBF3) direct streaming storage plugin for rosbag2 (${ROS_DISTRO})
+          EOF
+
+          DEB_PATH="/tmp/artifacts/ros-${ROS_DISTRO}-rosbag2-storage-pb_${PLUGIN_VERSION}_amd64.deb"
+          dpkg-deb --build --root-owner-group "$DEB_ROOT" "$DEB_PATH"
+          sha256sum "$TAR_PATH" "$DEB_PATH"
+
+      - name: Upload ROS 2 plugin artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: ros2-pb-plugin-${{ matrix.distro }}-amd64
+          path: /tmp/artifacts/*
+          if-no-files-found: error

@@ -1,0 +1,11 @@
+<library path="pb_storage_plugin">
+  <class
+    name="pb"
+    type="rosbag2_storage_pb::PbStoragePlugin"
+    base_class_type="rosbag2_storage::storage_interfaces::ReadWriteInterface">
+    <description>
+      Project Binary (.pbf / PBF3) crash-resilient direct streaming storage plugin.
+      Writes PBW3 windows directly with zero intermediate .mcap files.
+    </description>
+  </class>
+</library>

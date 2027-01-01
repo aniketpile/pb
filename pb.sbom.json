@@ -1,10 +1,10 @@
 {
 "bomFormat": "CycloneDX",
 "specVersion": "1.5",
-"serialNumber": "urn:uuid:f9d20d76-cc32-4057-bc2c-ad8ad149f0fe",
+"serialNumber": "urn:uuid:1d17cb68-90c3-4139-8d57-a43acef4e777",
 "version": 1,
 "metadata": {
-"timestamp": "2026-12-28T18:49:57Z",
+"timestamp": "2027-01-01T04:24:08Z",
 "tools": [
 {
 "vendor": "Project Binary",
@@ -22,7 +22,7 @@
 "hashes": [
 {
 "alg": "SHA-256",
-"content": "97f631f1f748fd05102bbb9fbcffcf5216ba872ffb63c0dd8dfebcd5828d0c8b"
+"content": "e68a7820a716ca2f727b9e893b8845aa9d249d3472498e5fe228c7a12e375f2b"
 }
 ],
 "properties": [
@@ -31,7 +31,7 @@
 { "name": "pb:features", "value": "tls" },
 { "name": "pb:external_crates", "value": "4" },
 { "name": "pb:runtime_dependencies", "value": "std+tls(rustls,ring,webpki-roots,rustls-pemfile)" },
-{ "name": "pb:binary_bytes", "value": "5313896" },
+{ "name": "pb:binary_bytes", "value": "6051176" },
         { "name": "pb:external_crates_note", "value": "Direct TLS dependencies + ring crypto provider (see Cargo.lock for full transitive graph)" }
 ]
 }

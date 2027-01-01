@@ -2,7 +2,7 @@
 
 **Format:** Project Binary Fleet Container (`PBF3`, version `3`; legacy reader compatibility for `PBF2`, version `2`)  
 **Byte Order:** Little-endian everywhere **except** the 20-byte EOF locator (`trailer_offset` and `trailer_len` are **big-endian** `u64`).  
-**Verification Basis:** Every field, offset, flag, magic sequence, checksum, and HMAC rule below is audited directly against `rust_core/src/mcap_fleet.rs`.
+**Verification Basis:** Every field, offset, flag, magic sequence, checksum, and HMAC rule below is audited directly against the reference `PBF3` codec implementation.
 
 ---
 
@@ -202,9 +202,42 @@ When clip `i` is packed with `prev_clip_sha256`, the value is the full 32-byte `
 | `8` | `STRIDE32+SUB` | 32-bit stride + subtraction |
 | `9` | `CDR_COL` | Legacy `PBF2` CDR columnar layout (read compatibility) |
 | `10` | `AUTO_COL+NUM` | Structured text/JSON/CSV columnar numeric delta |
-| `11` | `MULTI_COL` | Multi-lane columnar sub-block codec (`LANE_CONST..LANE_LZ_XOR`, IDs `0..=8`) |
-| `12` | `CDR_PHYS` | Typed lossless physics predictors (`ptag`: `0` generic, `1` Livox, `2`/`3` PC2, `4` DepthImage) |
-| `13` | `CDR_QUANT` | Precision-bounded quantized predictors (`qtag`: `1` Livox, `2`/`3`/`5` PC2, `6` DepthImage) |
+| `11` | `MULTI_COL` | Multi-lane columnar sub-block codec (Stage-2 lane IDs `0..=13`, table below) |
+| `12` | `CDR_PHYS` | Typed lossless physics predictors (`ptag`: `0` generic, `1` Livox, `2` legacy PC2 single-mode, `3` PC2 v3 per-field modes, `4` DepthImage lossless, `5` per-frame sorted `u16` Image palette with `uniq <= 256`, 100% lossless) |
+| `13` | `CDR_QUANT` | Precision-bounded quantized predictors (`qtag`: `1` Livox quant, `2` legacy PC2, `3` PC2 per-field modes, `4` PC2 compact qNaN bitmask, `5` PC2 compact zero/qNaN/mixed sentinel, `6` dispatched by `cdr_kind`: `CDR_PC2` → `QTAG_PC2_Q6`, `CDR_DEPTH` → DepthImage quantized) |
+
+### Stage-2 Columnar Lane IDs (`MULTI_COL` & `qtag=6` sub-blocks)
+
+| ID | Constant | Module | Codec |
+| ---: | --- | --- | --- |
+| `0` | `LANE_CONST` | `mcap_fleet.rs` | Single repeated byte value |
+| `1` | `LANE_RLE` | `mcap_fleet.rs` | Byte run-length encoding |
+| `2` | `LANE_SUB_RANGE` | `mcap_fleet.rs` | 1D byte-delta + 4-stream static range coder |
+| `3` | `LANE_XOR_RANGE` | `mcap_fleet.rs` | 1D byte-XOR + 4-stream static range coder |
+| `4` | `LANE_RAW_RANGE` | `mcap_fleet.rs` | 4-stream static range coder |
+| `5` | `LANE_RAW` | `mcap_fleet.rs` | Raw uncompressed bytes |
+| `6` | `LANE_LZ_RAW` | `mcap_fleet.rs` | Legacy LZ + range coder |
+| `7` | `LANE_LZ_SUB` | `mcap_fleet.rs` | Legacy byte-delta + LZ + range coder |
+| `8` | `LANE_LZ_XOR` | `mcap_fleet.rs` | Legacy byte-XOR + LZ + range coder |
+| `9` | `LANE_LZ4_FAST` | `stage2_fast.rs` | L1 16 KiB hash-table LZ4 raw block (`u64` match compare & wild-copy decode) |
+| `10` | `LANE_HUFF4X` | `stage2_fast.rs` | 4-stream 11-bit length-limited canonical Huffman (4 KiB L1 table, 16 syms/iter) |
+| `11` | `LANE_HUFF4X_SUB` | `stage2_fast.rs` | 1D byte-delta + `HUFF4X` |
+| `12` | `LANE_HUFF4X_XOR` | `stage2_fast.rs` | 1D byte-XOR + `HUFF4X` |
+| `13` | `LANE_LZ4_SUB` | `stage2_fast.rs` | 1D byte-delta + `LZ4_FAST` |
+
+> **Skew Fallback (`stage2_fast.rs`):** On `FleetLevel::Balanced`, when the fast-lane winner still has high skew that `static4x` compresses meaningfully better, `encode_subblock_fast` falls back to `LANE_RAW_RANGE`/`LANE_SUB_RANGE`/`LANE_XOR_RANGE` (IDs `2..=4`). On `FleetLevel::Fast`, `stage2_fast` stays purely on `LZ4`/`HUFF4X`/`RLE`/`CONST`/`RAW`.
+
+### `qtag = 6` (`QTAG_PC2_Q6`) Summary
+
+Dispatched inside `LAYOUT_CDR_QUANT = 13` when `cdr_kind == CDR_PC2 (1)` (note: `qtag = 6` with `cdr_kind == CDR_DEPTH (7)` dispatches to `depth_pred.rs` quantized depth codec). Header flags: bit 0 `Q6_FLAG_IS_LE`, bit 1 `Q6_FLAG_HAS_GRID`, bit 2 `Q6_FLAG_HAS_ROW_SPECS`, bit 3 `Q6_FLAG_HAS_SPECIAL_ESC`.
+
+- **Single-pass L1/L2-tiled AoS ↔ SoA** (`TILE_PTS = 4096`) with schema-derived offsets (zero hardcoded sensor/topic/field names or `point_step`).
+- **Validity mask (`mask_mode`):** `0` all valid, `1` all invalid, `2` packed bitmask; `inv_sentinel_mode`: `0` canonical qNaN (`0x7FC0_0000`), `1` all-zero (`±0.0`), `2` per-invalid kind bitmask. Non-canonical NaNs, `±Inf`, and out-of-range floats are stored verbatim in `special_esc_raw`.
+- **XYZ predictors (`pmode 1..=5`):** `1=XYZ_PREV_1D`, `2=XYZ_LINEAR_2D`, `3=XYZ_LAG_K`, `4=XYZ_MEDIAN_2D`, `5=XYZ_KEY_LAST` (dynamic ring/key column). Active bytes `1..=4`, or `XYZ_AB_SVB = 5` for SIMD StreamVByte (`svb_encode_u32` / `svb_decode_chunk_raw`, SSSE3 `pshufb` / NEON `vqtbl1q_u8` / scalar).
+- **11 aux field modes (`1..=11`):** `1=AUX_CONST`, `2=AUX_RAW_COLS`, `3=AUX_DELTA_1D`, `4=AUX_DELTA_2D_ORDER2`, `5=AUX_ROW_LAG_DELTA`, `6=AUX_MED_2D`, `7=AUX_RLE`, `8=AUX_DELTA_RLE`, `9=AUX_PALETTE`, `10=AUX_FLOAT_PRED` (bit-exact `FP_XOR_DELTA=1`, `FP_SORTABLE_DELTA=2`, `FP_SORTABLE_ORDER2=3`, `FP_SORTABLE_LAG_K=4`), `11=AUX_XYZ_NORM_RESIDUAL`.
+- **Invalid-slot elision (`elide_inv`):** Triggered whenever `tm.n_inv > 0 && tm.n_valid > 0` and all invalid slots share one constant value (integers, exact integer-valued floats tested strictly on valid points, or raw `inv_bits` bit pattern for continuous `FLOAT32`/`FLOAT64` fields). Stores the constant once per window and encodes only the `n_valid` valid entries.
+- **Bit-exact schema-driven padding (`pad_diff = 0`):** Undeclared inter-field/trailing struct padding and end-of-row padding each use `PAD_ALL_ZERO (0)`, `PAD_CONST_PATTERN (1)` (stored once per window), or `PAD_VARIABLE (2)` (compressed losslessly).
+- **Cross-window mode hint cache (`Q6ModeHintCache`):** Active on `FleetLevel::Balanced` only (`HINT_VERIFY_PTS = 512`, `HINT_DRIFT_RATIO = 1.03`). Disabled on `FleetLevel::Fast` so `Fast` stays deterministic per window.
 
 ### `CdrKind` IDs (`cdr_kind: u8`)
 

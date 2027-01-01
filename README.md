@@ -138,14 +138,11 @@ export_lerobot_v3("recording.pbf", "./lerobot_out", topics=["/ouster/points"], f
 
 ---
 
-## Build & Test
+## Verification & Testing (v1.1.0)
 
-* **Windows unit tests (0 compiler warnings):**
-  * `cargo test --manifest-path rust_core/Cargo.toml --release --lib --no-default-features` — **117 passed; 0 failed** (`0` external crates)
-  * `cargo test --manifest-path rust_core/Cargo.toml --release --lib --features eval` — **118 passed; 0 failed**
-  * `cargo test --manifest-path rust_core/Cargo.toml --release --lib --features tls` — **118 passed; 0 failed** (includes in-process `rustls` custom-CA verification & rejection tests)
-* **Debian packages:** `./deploy/build_deb.sh <pb_musl_bin> 1.0.0 <amd64|arm64> dist_linux`
-
+- **Core release test suites (`0` compiler warnings):** **143/143** (`no-default-features`), **144/144** (`eval`), **144/144** (`tls`), plus CLI and `pb-unpack` parity suites — all passing.
+- **Untrusted-input security testing (ASan):** **5,058,552 executions** across 4 parser boundaries (`PBF3`, ROS CDR, Stage-2 lanes, Fleet Hub HTTP) — **0 remaining crashes or OOMs**.
+- **Artifact integrity:** Verify all binaries against `SHA256SUMS.txt` and inspect or unpack `.pbf` archives offline via `open_reader/pbf_inspect.py` or stripped, zero-DRM `pb-unpack`.
 ---
 
 ## Known Limitations (Transparency Note)
